@@ -7,7 +7,12 @@ authors = [
     { name = "Tshepho", email = "4323138@myuwc.ac.za" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "alpaca-py>=0.45.0",
+    "psycopg[binary]>=3.3.9",
+    "python-dotenv>=1.2.4",
+    "sqlalchemy>=2.1.9",
+]
 
 [project.scripts]
 market-pipeline = "market_pipeline:main"
