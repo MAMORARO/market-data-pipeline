@@ -11,7 +11,7 @@ def raw(o=10, h=12, l=9, c=11, v=5, t="2024-01-02T05:00:00Z"):
 def test_good_bar_is_valid():
     ok, bad = validate_bars("AAPL", [raw()])
     assert len(ok) == 1 and not bad
-    assert ok[0].close == Decimal("11")
+    assert ok[0].close == Decimal(11)
 
 
 def test_timestamp_becomes_the_same_calendar_day():

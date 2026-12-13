@@ -1,5 +1,4 @@
-﻿from datetime import date, timezone
-from typing import Optional
+﻿from datetime import UTC, date
 
 import typer
 from sqlalchemy import func, select
@@ -24,7 +23,7 @@ def run(
         ..., "--symbols", "-s", help="Comma separated, e.g. AAPL,MSFT"
     ),
     start: str = typer.Option(..., "--start", help="First day, YYYY-MM-DD"),
-    end: Optional[str] = typer.Option(
+    end: str | None = typer.Option(
         None, "--end", help="Last day, YYYY-MM-DD (default: today)"
     ),
     full: bool = typer.Option(
@@ -69,7 +68,7 @@ def status(limit: int = typer.Option(5, "--limit", "-n", min=1)) -> None:
         f"{'inserted':>8} {'updated':>7} {'rejected':>8}"
     )
     for r in runs:
-        when = r.started_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        when = r.started_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         typer.echo(
             f"{when:<20} {r.status:<8} {r.rows_fetched:>7} "
             f"{r.rows_inserted:>8} {r.rows_updated:>7} {r.rows_rejected:>8}"

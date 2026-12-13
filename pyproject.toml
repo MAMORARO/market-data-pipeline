@@ -33,3 +33,6 @@ dev = [
     "respx>=0.23.1",
     "ruff>=0.17.7",
 ]
+[tool.ruff]
+extend-exclude = [
+             "migrations/versions"]

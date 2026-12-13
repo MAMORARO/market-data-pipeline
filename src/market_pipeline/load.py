@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime, timezone
+﻿from datetime import UTC, date, datetime
 
 from sqlalchemy import func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -120,13 +120,13 @@ def run_load(
                 session.commit()  # one symbol is one unit of work
 
             status, error = "success", None
-        except Exception as exc:
+        except Exception as exc: # noqa: BLE001 - any failure must be recorded on the run
             session.rollback()  # discards only the symbol that failed
             status, error = "failed", str(exc)[:2000]
 
         run = session.get(PipelineRun, run_id)
         run.status = status
-        run.finished_at = datetime.now(timezone.utc)
+        run.finished_at = datetime.now(UTC)
         run.rows_fetched = fetched
         run.rows_inserted = inserted
         run.rows_updated = updated
