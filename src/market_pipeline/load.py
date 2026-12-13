@@ -1,6 +1,6 @@
 ﻿from datetime import date, datetime, timezone
 
-from sqlalchemy import func, literal_column, or_
+from sqlalchemy import func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from market_pipeline.clients.alpaca import fetch_bars
@@ -14,10 +14,28 @@ from market_pipeline.database.models import (
 from market_pipeline.validation import validate_bars
 
 CHUNK = 1000
+# Columns compared and updated when a bar already exists.
 COMPARE = ("open", "high", "low", "close", "volume", "adjustment", "feed")
 
 
+def _start_for(session, symbol: str, requested_start: date, full: bool) -> date:
+    """Incremental loading: resume from the latest stored day.
+
+    The latest day is fetched again on purpose, because a bar loaded during
+    the trading day can be incomplete. The upsert makes the overlap harmless.
+    """
+    if full:
+        return requested_start
+    latest = session.scalar(
+        select(func.max(DailyBar.bar_date)).where(DailyBar.symbol == symbol)
+    )
+    if latest is None:
+        return requested_start
+    return max(requested_start, latest)
+
+
 def _upsert(session, rows: list[dict]) -> tuple[int, int]:
+    """Insert new bars, update changed ones, skip identical ones."""
     inserted = updated = 0
     for i in range(0, len(rows), CHUNK):
         stmt = insert(DailyBar).values(rows[i : i + CHUNK])
@@ -29,10 +47,12 @@ def _upsert(session, rows: list[dict]) -> tuple[int, int]:
                 "run_id": ex.run_id,
                 "loaded_at": func.now(),
             },
+            # Only touch the row when something really changed.
             where=or_(
                 *[getattr(DailyBar, c).is_distinct_from(getattr(ex, c)) for c in COMPARE]
             ),
         ).returning(literal_column("(xmax = 0)").label("inserted"))
+        # xmax = 0 is true for a freshly inserted row and false for an updated one.
         for row in session.execute(stmt):
             if row.inserted:
                 inserted += 1
@@ -47,8 +67,10 @@ def run_load(
     end: date,
     adjustment: str = "all",
     feed: str = "iex",
+    full: bool = False,
 ) -> dict:
     with SessionLocal() as session:
+        # Commit the run first, so a crash still leaves a record.
         run = PipelineRun(status="running")
         session.add(run)
         session.flush()
@@ -58,7 +80,13 @@ def run_load(
         fetched = inserted = updated = rejected_count = 0
         try:
             for symbol in symbols:
-                raw = fetch_bars(symbol, start, end, adjustment=adjustment, feed=feed)
+                symbol_start = _start_for(session, symbol, start, full)
+                if symbol_start > end:
+                    continue
+
+                raw = fetch_bars(
+                    symbol, symbol_start, end, adjustment=adjustment, feed=feed
+                )
                 valid, rejected = validate_bars(symbol, raw)
 
                 session.add_all(
@@ -89,11 +117,11 @@ def run_load(
 
                 fetched += len(raw)
                 rejected_count += len(rejected)
-                session.commit()
+                session.commit()  # one symbol is one unit of work
 
             status, error = "success", None
         except Exception as exc:
-            session.rollback()
+            session.rollback()  # discards only the symbol that failed
             status, error = "failed", str(exc)[:2000]
 
         run = session.get(PipelineRun, run_id)
