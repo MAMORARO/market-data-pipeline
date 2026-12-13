@@ -66,7 +66,7 @@ def run_load(
     start: date,
     end: date,
     adjustment: str = "all",
-    feed: str = "iex",
+    feed: str = "sip",
     full: bool = False,
 ) -> dict:
     with SessionLocal() as session:
