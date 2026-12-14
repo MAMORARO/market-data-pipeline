@@ -107,7 +107,3 @@ uv run pytest
 - Daily bars only.
 - Runs are started manually.
 - Incremental loading does not fill gaps before the latest stored day. Use `--full`.
-
-## About
-
-A learning project built with AI assistance, including much of the loading, CLI and test code.
